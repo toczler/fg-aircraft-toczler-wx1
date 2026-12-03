@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 3D model of the Toczler WX-1 with animations. Coordinates as in the Blender script (x aft, y right, z up, origin
+     wing leading edge centre = VRP of the flight model). Hinge lines recomputed from the model script. -->
+<PropertyList>
+  <path>wx1.ac</path>
+
+  <!-- Livery: fuselage texture from /sim/model/livery/texture (menu WX-1 → Select livery) -->
+  <animation>
+    <type>material</type>
+    <object-name>Rumpf</object-name>
+    <property-base>sim/model/livery</property-base>
+    <texture-prop>texture</texture-prop>
+    <texture>wx1_lack.png</texture>
+  </animation>
+
+  <!-- Launch rover with cradle mast: rover origin 2.28 m below / 0.05 m ahead of the aircraft origin -->
+  <model>
+    <name>Rover</name>
+    <path>Aircraft/Toczler-WX1/Models/rover.xml</path>
+    <offsets> <x-m>-0.05</x-m> <y-m>0</y-m> <z-m>-2.28</z-m> </offsets>
+  </model>
+
+  <!-- Ailerons: hinge at 78 % chord -->
+  <animation>
+    <type>rotate</type> <object-name>Querruder_R</object-name>
+    <property>/fdm/jsbsim/fcs/aileron-pos-rad</property> <factor>57.3</factor>
+    <axis> <x1-m>0.169</x1-m> <y1-m>0.80</y1-m> <z1-m>0.122</z1-m> <x2-m>0.156</x2-m> <y2-m>1.40</y2-m> <z2-m>0.139</z2-m> </axis>
+  </animation>
+  <animation>
+    <type>rotate</type> <object-name>Querruder_L</object-name>
+    <property>/fdm/jsbsim/fcs/aileron-pos-rad</property> <factor>57.3</factor>
+    <axis> <x1-m>0.169</x1-m> <y1-m>-0.80</y1-m> <z1-m>0.122</z1-m> <x2-m>0.156</x2-m> <y2-m>-1.40</y2-m> <z2-m>0.139</z2-m> </axis>
+  </animation>
+
+  <!-- Inverted V-tail: ruddervators = elevator ± rudder (mixing), hinge at 70 % chord -->
+  <animation>
+    <type>rotate</type> <object-name>Ruder_R</object-name>
+    <expression> <product> <value>57.3</value> <sum> <property>/fdm/jsbsim/fcs/elevator-pos-rad</property>
+      <property>/fdm/jsbsim/fcs/rudder-pos-rad</property> </sum> </product> </expression>
+    <axis> <x1-m>1.49</x1-m> <y1-m>0.30</y1-m> <z1-m>0.095</z1-m> <x2-m>1.505</x2-m> <y2-m>0.015</y2-m> <z2-m>-0.14</z2-m> </axis>
+  </animation>
+  <animation>
+    <type>rotate</type> <object-name>Ruder_L</object-name>
+    <expression> <product> <value>57.3</value> <difference> <property>/fdm/jsbsim/fcs/elevator-pos-rad</property>
+      <property>/fdm/jsbsim/fcs/rudder-pos-rad</property> </difference> </product> </expression>
+    <axis> <x1-m>1.49</x1-m> <y1-m>-0.30</y1-m> <z1-m>0.095</z1-m> <x2-m>1.505</x2-m> <y2-m>-0.015</y2-m> <z2-m>-0.14</z2-m> </axis>
+  </animation>
+
+  <!-- Pusher propeller: rotation, above 500 rpm a transparent disc instead of blades -->
+  <animation>
+    <type>spin</type> <object-name>Propeller</object-name>
+    <property>/fdm/jsbsim/propulsion/engine/propeller-rpm</property> <factor>1</factor>
+    <center> <x-m>0.72</x-m> <y-m>0</y-m> <z-m>-0.01</z-m> </center>
+    <axis> <x>1</x> <y>0</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>select</type> <object-name>Propeller</object-name>
+    <condition> <less-than> <property>/fdm/jsbsim/propulsion/engine/propeller-rpm</property> <value>500</value> </less-than> </condition>
+  </animation>
+  <animation>
+    <type>select</type> <object-name>Propeller_Scheibe</object-name>
+    <condition> <greater-than> <property>/fdm/jsbsim/propulsion/engine/propeller-rpm</property> <value>500</value> </greater-than> </condition>
+  </animation>
+  <animation>
+    <type>noshadow</type> <object-name>Propeller_Scheibe</object-name>
+  </animation>
+  <effect>
+    <inherits-from>Effects/model-transparent</inherits-from>
+    <object-name>Propeller_Scheibe</object-name>
+  </effect>
+</PropertyList>

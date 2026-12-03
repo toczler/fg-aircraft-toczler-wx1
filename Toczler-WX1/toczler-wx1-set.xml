@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Toczler WX-1 – long-range weather drone modelled on the Aerosonde Laima (1998). GPL-2.0-or-later, see LICENSE.
+     Flight model and 3D model generated with our own Python/Blender scripts -->
+<PropertyList>
+  <sim>
+    <description>Toczler WX-1 weather drone (modelled on the Aerosonde Laima, 1998)</description>
+    <long-description>Small autonomous weather drone, 2.9 m span, 13.1 kg, 1 hp. Its prototype Laima was the first unmanned aircraft to cross the Atlantic (1998). Launched from a robotic rover, flies with a built-in autopilot (heading, altitude, speed). Some values are estimates.</long-description>
+    <author>Toczler, Claude</author>
+    <status>alpha</status>
+    <flight-model>jsb</flight-model>
+    <startup>
+      <splash-texture>Aircraft/Toczler-WX1/splash.png</splash-texture>
+    </startup>
+    <previews>
+      <preview><type>exterior</type><splash type="bool">true</splash><path>previews/wx1-1.png</path></preview>
+      <preview><type>exterior</type><splash type="bool">true</splash><path>previews/wx1-2.png</path></preview>
+    </previews>
+    <aero>toczler-wx1</aero>
+    <model>
+      <path>Aircraft/Toczler-WX1/Models/wx1-model.xml</path>
+      <livery>
+        <name type="string">TOCZLER WX-1</name>
+        <texture type="string">wx1_lack.png</texture>
+      </livery>
+    </model>
+    <sound>
+      <path>Aircraft/Toczler-WX1/Sounds/wx1-sound.xml</path>
+    </sound>
+    <!-- Cockpit view = FPV camera on top of the nose, wide angle, tilted down (FPV OSD overlay, Nasal/osd.nas) -->
+    <view n="0">
+      <name>FPV camera</name>
+      <internal type="bool">true</internal>
+      <config>
+        <x-offset-m type="double">0.0</x-offset-m>
+        <y-offset-m type="double">0.20</y-offset-m>
+        <z-offset-m type="double">-0.22</z-offset-m>
+        <pitch-offset-deg>-12</pitch-offset-deg>
+        <default-field-of-view-deg type="double">100</default-field-of-view-deg>
+      </config>
+    </view>
+    <!-- Rover camera: like the tower view, but the camera sits on the rover (front, on top of the lidar) and
+         always looks at the WX-1; it rides along and stays behind with the rover after release (Nasal: /sim/wx1/rover/kamera/*) -->
+    <view n="100">
+      <name>Rover camera</name>
+      <enabled type="bool">true</enabled>
+      <type>lookat</type>
+      <config>
+        <eye-fixed type="bool">true</eye-fixed>
+        <eye-lat-deg-path>/sim/wx1/rover/kamera/latitude-deg</eye-lat-deg-path>
+        <eye-lon-deg-path>/sim/wx1/rover/kamera/longitude-deg</eye-lon-deg-path>
+        <eye-alt-ft-path>/sim/wx1/rover/kamera/altitude-ft</eye-alt-ft-path>
+        <eye-roll-deg-path>/sim/wx1/rover/kamera/roll-deg</eye-roll-deg-path>
+        <eye-pitch-deg-path>/sim/wx1/rover/kamera/pitch-deg</eye-pitch-deg-path>
+        <eye-heading-deg-path>/sim/wx1/rover/kamera/heading-deg</eye-heading-deg-path>
+        <at-model type="bool">true</at-model>
+        <at-model-idx type="int">0</at-model-idx>
+        <ground-level-nearplane-m type="double">0.2</ground-level-nearplane-m>
+        <default-field-of-view-deg type="double">60.0</default-field-of-view-deg>
+        <x-offset-m type="double">0</x-offset-m>
+        <y-offset-m type="double">0</y-offset-m>
+        <z-offset-m type="double">0</z-offset-m>
+      </config>
+    </view>
+    <wx1>
+      <osd>
+        <enabled type="bool">true</enabled>
+      </osd>
+    </wx1>
+    <chase-distance-m type="double">-8</chase-distance-m>
+    <menubar>
+      <default>
+        <menu n="100">
+          <label>WX-1</label>
+          <enabled type="bool">true</enabled>
+          <item>
+            <label>Automatic launch (rover)</label>
+            <binding><command>nasal</command><script>wx1.start_auto();</script></binding>
+          </item>
+          <item>
+            <label>Select livery</label>
+            <binding><command>nasal</command><script>aircraft.livery.dialog.open();</script></binding>
+          </item>
+          <item>
+            <label>FPV OSD on/off</label>
+            <binding><command>nasal</command><script>osd.umschalten();</script></binding>
+          </item>
+          <item>
+            <label>Autopilot on/off</label>
+            <binding><command>nasal</command><script>wx1.autopilot_umschalten();</script></binding>
+          </item>
+        </menu>
+      </default>
+    </menubar>
+    <help>
+      <title>Toczler WX-1</title>
+      <line>Menu WX-1: Automatic launch (rover), Autopilot on/off.</line>
+      <line>Autopilot: /fdm/jsbsim/ap/enabled (1 = on), setpoints ap/heading-setpoint-deg, ap/altitude-setpoint-ft, ap/speed-setpoint-kt.</line>
+    </help>
+  </sim>
+  <nasal>
+    <osd>
+      <file>Aircraft/Toczler-WX1/Nasal/osd.nas</file>
+    </osd>
+    <wx1>
+      <script><![CDATA[
+        # Two ways to start:
+        #  - in the air (--in-air): no rover, autopilot on 3 s after the initial trim (otherwise the integrators run away)
+        #  - on the ground (runway): the WX-1 sits in the cradle on the mast of the launch rover (Laima 1998 used a car roof).
+        #    On menu command the rover accelerates (2.5 m/s², flight model Systems/rover.xml), releases at 25 m/s = 90 km/h,
+        #    the autopilot takes over (hold heading, +500 ft, 40 kt). The rover then brakes and stays behind.
+        aircraft.livery.init("Aircraft/Toczler-WX1/Models/Liveries");
+        var A = "/sim/wx1/rover/";
+        var P = "/fdm/jsbsim/start/phase";
+        var V_AUS = 25.0;
+        var frei = nil;          # state after release
+        var s_rad = 0;
+
+        var autopilot_an = func(plus_ft) {
+            setprop("/fdm/jsbsim/ap/heading-setpoint-deg", getprop("/orientation/heading-deg"));
+            setprop("/fdm/jsbsim/ap/altitude-setpoint-ft", getprop("/position/altitude-ft") + plus_ft);
+            setprop("/fdm/jsbsim/ap/speed-setpoint-kt", 40);
+            setprop("/fdm/jsbsim/ap/enabled", 1);
+        };
+        # full-throttle climb until 50 ft below target altitude, then speed is controlled by power again
+        var steigflug = func {
+            setprop("/fdm/jsbsim/ap/steigflug", 1);
+            var pruef = maketimer(0.5, func {
+                if (getprop("/fdm/jsbsim/ap/altitude-setpoint-ft") - getprop("/position/altitude-ft") < 50) {
+                    setprop("/fdm/jsbsim/ap/steigflug", 0); pruef.stop();
+                    gui.popupTip("WX-1: cruise altitude reached", 3);
+                }
+            });
+            pruef.start();
+        };
+
+        # Rover camera: 1.5 m ahead of the aircraft origin, 0.68 m lower (small mast above the lidar, 1.6 m above ground); after release on the
+        # braking rover (release position + distance driven along the release heading).
+        var K = "/sim/wx1/rover/kamera/";
+        var rover_kamera = func {
+            var c = nil; var hdg = 0;
+            if (frei == nil) {
+                c = geo.aircraft_position(); hdg = getprop("/orientation/heading-deg");
+            } else {
+                c = rover_pos(); hdg = frei.hdg + frei.psi * R2D;
+            }
+            c.apply_course_distance(hdg, 1.5);
+            setprop(K ~ "latitude-deg", c.lat()); setprop(K ~ "longitude-deg", c.lon());
+            setprop(K ~ "altitude-ft", (frei == nil ? c.alt() - 0.68 : frei.boden + 1.6) * M2FT);
+            setprop(K ~ "heading-deg", hdg);
+        };
+        # beacon: double flash every 1.2 s
+        var rundum = maketimer(0.04, func {
+            var t = math.mod(getprop("/sim/time/elapsed-sec") or 0, 1.2);
+            setprop("/sim/wx1/rover/rundum", (t < 0.08 or (t > 0.22 and t < 0.30)) ? 1.0 : 0.1);
+        });
+        rundum.start();
+
+        # Rover after release (release frame: x forward along the runway, y to the right, psi heading change):
+        # brake to 5 m/s, turn right (R 12 m), drive off the runway to Y_PARK, turn left parallel to the runway, stop.
+        var Y_PARK = 60; var R_KURVE = 12;
+        var rover_fahren = func(dt) {
+            var f = frei;
+            if (f.fahrt == 0) { f.v = math.max(f.v - 4.0 * dt, 5); if (f.v <= 5) f.fahrt = 1; }
+            elsif (f.fahrt == 1) { f.psi = math.min(f.psi + f.v / R_KURVE * dt, math.pi / 2); if (f.psi >= math.pi / 2) f.fahrt = 2; }
+            elsif (f.fahrt == 2) { if (f.y >= Y_PARK - R_KURVE) f.fahrt = 3; }
+            elsif (f.fahrt == 3) { f.psi = math.max(f.psi - f.v / R_KURVE * dt, 0); if (f.psi <= 0) f.fahrt = 4; }
+            elsif (f.fahrt == 4) { f.v = math.max(f.v - 2.0 * dt, 0); if (f.v <= 0) { f.fahrt = 5; gui.popupTip("Launch rover parked", 3); } }
+            f.x += f.v * math.cos(f.psi) * dt;
+            f.y += f.v * math.sin(f.psi) * dt;
+            f.s += f.v * dt;
+        };
+        var rover_pos = func {
+            var c = geo.Coord.new(frei.pos);
+            c.apply_course_distance(frei.hdg, frei.x);
+            if (frei.y > 0) c.apply_course_distance(frei.hdg + 90, frei.y);
+            return c;
+        };
+
+        var schritt = func {
+            var dt = getprop("/sim/time/delta-sec") or 0;
+            var phase = getprop(P);
+            if (phase == 1 and getprop("/fdm/jsbsim/start/v-mps") >= V_AUS) {
+                setprop(P, 2);
+                frei = { pos: geo.aircraft_position(), alt: getprop("/position/altitude-agl-ft") * FT2M,
+                         v: getprop("/fdm/jsbsim/start/v-mps"), s: nil,
+                         hdg: getprop("/orientation/heading-deg"), x: 0, y: 0, psi: 0, fahrt: 0,
+                         boden: geo.aircraft_position().alt() - 2.28, t_boden: 0 };   # ground elevation under the rover (m)
+                autopilot_an(500);
+                steigflug();
+                gui.popupTip("WX-1 released at " ~ sprintf("%.0f", frei.v * 3.6) ~ " km/h – autopilot on", 4);
+            }
+            if (frei == nil) {                         # on the rover: wheels turn with ground speed
+                s_rad += (getprop("/fdm/jsbsim/start/v-mps") or 0) * dt;
+            } elsif (frei.s == nil) {                  # release frame: rover and drone still together (no 20 cm jump)
+                frei.s = 0;
+            } else {                                   # aircraft flies on, rover drives off the runway and parks
+                rover_fahren(dt);
+                s_rad += frei.v * dt;
+                # rover position -> offset in the aircraft frame (model: x aft, y right) and relative heading
+                var ac = geo.aircraft_position();
+                var c = rover_pos();
+                var d = ac.distance_to(c);
+                var a = (ac.course_to(c) - getprop("/orientation/heading-deg")) * D2R;
+                # ground elevation under the rover itself (not under the aircraft), 5 times per second – otherwise the
+                # rover floats or sinks as soon as it leaves the runway
+                frei.t_boden -= dt;
+                if (frei.t_boden <= 0) {
+                    frei.t_boden = 0.2;
+                    var gi = geodinfo(c.lat(), c.lon());
+                    if (gi != nil and gi[0] != nil) frei.boden = gi[0];
+                }
+                var dz = ac.alt() - (frei.boden + 2.28);   # aircraft origin sits 2.28 m above the rover's ground
+                setprop(A ~ "dx-m", -d * math.cos(a));
+                setprop(A ~ "dy-m", d * math.sin(a));
+                setprop(A ~ "dz-m", dz);
+                setprop(A ~ "gier-deg", geo.normdeg180(frei.hdg + frei.psi * R2D - getprop("/orientation/heading-deg")));
+                setprop(A ~ "nick-deg", getprop("/orientation/pitch-deg"));
+                setprop(A ~ "roll-deg", getprop("/orientation/roll-deg"));
+                setprop(A ~ "sichtbar", d < 1500);
+                if (frei.fahrt == 5 and d > 1500) { rover_kamera(); return; }    # parked and far away: stop updating
+            }
+            setprop(A ~ "rad-deg", math.mod(s_rad / 0.42 * R2D, 360));
+            rover_kamera();
+            settimer(schritt, 0);
+        };
+
+        # sound rpm: propeller rpm of the flight model, slightly smoothed (the engine also runs while on the rover).
+        var ton_rpm = 0;
+        var ton = maketimer(0.05, func {
+            var ph = getprop(P) or 0; var rpm = getprop("/engines/engine[0]/rpm") or 0;
+            var soll = rpm;
+            ton_rpm += (soll - ton_rpm) * 0.05;
+            setprop("/sim/wx1/ton/rpm", ton_rpm);
+        });
+        ton.start();
+
+        # called from the menu: launch rover drives off, releases at 90 km/h, autopilot takes over
+        var bereit = 0;
+        var start_auto = func {
+            if (!bereit or getprop(P) != 0) { gui.popupTip("Launch not possible: only once, on the ground on the launch rover", 4); return; }
+            bereit = 0;
+            setprop(P, 1); interpolate("/controls/engines/engine[0]/throttle", 1.0, 2);
+            gui.popupTip("Launch rover is moving", 3);
+        };
+        # Scripts (telnet/props, where Nasal is blocked in secure mode) trigger the launch via a property:
+        # set /sim/wx1/launch-request = 1
+        setlistener("/sim/wx1/launch-request", func(n) {
+            if (n.getBoolValue()) { n.setBoolValue(0); start_auto(); }
+        }, 0, 0);
+        var autopilot_umschalten = func {
+            if (getprop("/fdm/jsbsim/ap/enabled")) { setprop("/fdm/jsbsim/ap/enabled", 0); gui.popupTip("Autopilot off", 3); }
+            else { autopilot_an(0); gui.popupTip("Autopilot on: hold heading and altitude, 40 kt", 3); }
+        };
+
+        setlistener("/sim/signals/fdm-initialized", func(n) {
+            if (!n.getBoolValue()) return;
+            setprop("/fdm/jsbsim/propulsion/set-running", -1);      # engine on
+            foreach (var k; ["dx-m", "dy-m", "dz-m", "gier-deg", "nick-deg", "roll-deg", "rad-deg"]) setprop(A ~ k, 0);
+            frei = nil; rover_kamera();                              # rover camera has a position also for --in-air
+            if (getprop("/sim/presets/onground")) {
+                setprop(A ~ "sichtbar", 1);
+                setprop(P, 0);
+                frei = nil; s_rad = 0;
+                # Engine runs on the rover as in the Laima launch: throttle up gently – a step would throw the drone
+                # off the cradle by propeller torque. Standing: idle 0.15 within 3 s; departure: full throttle within 2 s;
+                # the cradle holds the thrust (Systems/rover.xml), after release the autopilot controls the throttle.
+                setprop("/controls/engines/engine[0]/throttle", 0);
+                # Only spool up when scenery is loaded and the drone has rested 2 s on all 4 rover wheels –
+                # otherwise thrust builds while FlightGear is still placing it on the ground (the drone flew off).
+                var ruhig = 0;
+                var warte_motor = maketimer(0.5, func {
+                    var steht = getprop("/sim/sceneryloaded") and getprop(P) == 0;
+                    for (var i = 5; i <= 8; i += 1) steht = steht and getprop("/fdm/jsbsim/gear/unit[" ~ i ~ "]/WOW");
+                    ruhig = steht ? ruhig + 1 : 0;
+                    if (ruhig >= 4) { warte_motor.stop(); interpolate("/controls/engines/engine[0]/throttle", 0.15, 3); }
+                });
+                warte_motor.start();
+                # Launch via menu "WX-1 → Automatic launch". For videos/scripts an automatic departure is available:
+                # --prop:/sim/wx1/abfahrt-s=20 (seconds after loading)
+                bereit = 1;
+                settimer(schritt, 0);
+                var abfahrt = num(getprop("/sim/wx1/abfahrt-s") or 0) or 0;
+                if (abfahrt > 0) {
+                    gui.popupTip("WX-1 on the launch rover – departure in " ~ abfahrt ~ " s", 4);
+                    settimer(start_auto, abfahrt);
+                } else {
+                    gui.popupTip("WX-1 on the launch rover – menu WX-1 → Automatic launch", 6);
+                }
+            } else {
+                setprop(A ~ "sichtbar", 0);
+                setprop(P, 2);                                       # no rover, contacts retracted
+                settimer(func { autopilot_an(0); }, 3);
+            }
+        }, 1, 0);
+      ]]></script>
+    </wx1>
+  </nasal>
+</PropertyList>

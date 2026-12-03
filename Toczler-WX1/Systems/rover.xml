@@ -1,0 +1,32 @@
+<?xml version="1.0"?>
+<!-- Launch rover with cradle mast (launch as with Laima 1998, McGeer). Assumptions: 2.5 m/s², release at 25 m/s = 90 km/h. -->
+<system name="rover">
+    <property value="0">start/phase</property>
+    <channel name="Rover">
+        <fcs_function name="start/faehrt"> <function> <eq> <property>start/phase</property> <value>1</value> </eq> </function> </fcs_function>
+        <fcs_function name="start/auf-wiege"> <function> <lt> <property>start/phase</property> <value>2</value> </lt> </function> </fcs_function>
+        <integrator name="start/zeit-s"> <input>start/faehrt</input> <c1>1</c1> </integrator>
+        <fcs_function name="start/v-soll-mps"> <function> <min> <product> <value>2.5</value> <property>start/zeit-s</property> </product>
+            <value>25.5</value> </min> </function> </fcs_function>
+        <fcs_function name="start/v-mps"> <function> <product> <property>velocities/u-fps</property> <value>0.3048</value> </product> </function> </fcs_function>
+        <!-- Thrust held by the cradle: limited to 0 … 8 lbf (max thrust ~6 lbf). Unlimited, the force jumped to the limit in the first
+             time step and oscillated while FlightGear was loading (drone fell through the ground). -->
+        <fcs_function name="start/schub-wiege-lbs"> <function> <property>propulsion/engine[0]/thrust-lbs</property> </function>
+            <clipto> <min>0</min> <max>8</max> </clipto> </fcs_function>
+        <fcs_function name="start/kraft-lbs">
+            <!-- 13.1 kg x 2.5 m/s² = 33 N feed-forward + controller 12 lbf per m/s, only while driving -->
+            <!-- standing (phase 0): the controller holds speed 0 = rover brakes -->
+            <!-- The engine runs on the rover (Laima launch). The cradle holds the propeller thrust directly at the CG
+                 (minus thrust); otherwise friction 2.28 m lower at the rover wheels takes it and the drone tips forward. -->
+            <function> <sum> <product> <property>start/faehrt</property> <value>7.4</value> </product>
+                <product> <property>start/auf-wiege</property> <value>12</value> <difference> <property>start/v-soll-mps</property>
+                <property>start/v-mps</property> </difference> </product>
+                <product> <property>start/auf-wiege</property> <value>-1</value> <property>start/schub-wiege-lbs</property> </product>
+                </sum> </function>
+            <clipto> <min>-30</min> <max>30</max> </clipto>
+            <output>external_reactions/rover/magnitude</output>
+        </fcs_function>
+        <fcs_function name="start/gear-pos"> <function> <property>start/auf-wiege</property> </function>
+            <output>gear/gear-pos-norm</output> </fcs_function>
+    </channel>
+</system>

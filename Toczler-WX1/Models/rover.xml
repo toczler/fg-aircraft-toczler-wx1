@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Launch rover (robotic rover with cradle mast), generated with our own Blender script.
+     Rover coordinates: x aft, y right, z up, origin = ground, centre of rover. Aircraft origin is at (0.05, 0, 2.28).
+     After release, Nasal (toczler-wx1-set.xml) computes the rover <-> aircraft offset: /sim/wx1/rover/*.
+     Animations: translate first (inner), then compensate aircraft attitude (outer), so the rover stays level. -->
+<PropertyList>
+  <path>rover.ac</path>
+
+  <!-- Wheels: rotation angle from distance driven (forward = -x -> negative about +y) -->
+  <animation>
+    <type>rotate</type> <object-name>Rad_vorn_L</object-name> <object-name>Rad_vorn_R</object-name>
+    <property>/sim/wx1/rover/rad-deg</property> <factor>-1</factor>
+    <center> <x-m>-1.42</x-m> <y-m>0</y-m> <z-m>0.42</z-m> </center>
+    <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>rotate</type> <object-name>Rad_hinten_L</object-name> <object-name>Rad_hinten_R</object-name>
+    <property>/sim/wx1/rover/rad-deg</property> <factor>-1</factor>
+    <center> <x-m>1.36</x-m> <y-m>0</y-m> <z-m>0.42</z-m> </center>
+    <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
+  </animation>
+
+  <!-- Lights: LEDs front white, rear red (always on), beacon flashes orange (Nasal: /sim/wx1/rover/rundum) -->
+  <animation>
+    <type>material</type> <object-name>LED_vorn_+1_0.55</object-name> <object-name>LED_vorn_+1_0.70</object-name> <object-name>LED_vorn_-1_0.55</object-name> <object-name>LED_vorn_-1_0.70</object-name>
+    <emission> <red>1.0</red> <green>1.0</green> <blue>0.95</blue> </emission>
+  </animation>
+  <animation>
+    <type>material</type> <object-name>LED_hinten_+1_0.55</object-name> <object-name>LED_hinten_+1_0.70</object-name> <object-name>LED_hinten_-1_0.55</object-name> <object-name>LED_hinten_-1_0.70</object-name>
+    <emission> <red>1.0</red> <green>0.05</green> <blue>0.03</blue> </emission>
+  </animation>
+  <animation>
+    <type>material</type> <object-name>Rundumleuchte</object-name>
+    <emission> <factor-prop>/sim/wx1/rover/rundum</factor-prop> <red>1.0</red> <green>0.5</green> <blue>0.05</blue> </emission>
+  </animation>
+
+  <!-- whole rover: own heading change while driving to the parking spot (innermost, about the rover point under the aircraft origin) -->
+  <animation>
+    <type>rotate</type>
+    <property>/sim/wx1/rover/gier-deg</property> <factor>-1</factor>
+    <center> <x-m>0.05</x-m> <y-m>0</y-m> <z-m>0</z-m> </center>
+    <axis> <x>0</x> <y>0</y> <z>1</z> </axis>
+  </animation>
+  <!-- whole rover: distance after release (rover falls behind and stays on the ground) -->
+  <animation>
+    <type>translate</type>
+    <property>/sim/wx1/rover/dx-m</property>
+    <axis> <x>1</x> <y>0</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>translate</type>
+    <property>/sim/wx1/rover/dy-m</property>
+    <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>translate</type>
+    <property>/sim/wx1/rover/dz-m</property>
+    <axis> <x>0</x> <y>0</y> <z>-1</z> </axis>
+  </animation>
+  <!-- compensate aircraft pitch and roll (about the aircraft origin) -->
+  <animation>
+    <type>rotate</type>
+    <property>/sim/wx1/rover/nick-deg</property> <factor>-1</factor>
+    <center> <x-m>0.05</x-m> <y-m>0</y-m> <z-m>2.28</z-m> </center>
+    <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>rotate</type>
+    <property>/sim/wx1/rover/roll-deg</property> <factor>1</factor>
+    <center> <x-m>0.05</x-m> <y-m>0</y-m> <z-m>2.28</z-m> </center>
+    <axis> <x>1</x> <y>0</y> <z>0</z> </axis>
+  </animation>
+  <!-- hide when far away -->
+  <animation>
+    <type>select</type>
+    <condition> <property>/sim/wx1/rover/sichtbar</property> </condition>
+  </animation>
+</PropertyList>

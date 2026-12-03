@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sound of the Toczler WX-1.
+     Real aircraft: 24 cm³ single-cylinder engine, ~1 hp (modelled as a 750 W electric motor) -> bright, buzzing sound
+     like a large model aircraft engine. Uses engine-prop.wav from FGData, strongly pitched up (pitch follows /sim/wx1/ton/rpm from the Nasal in toczler-wx1-set.xml).
+     Plus rolling noise of the launch rover while the drone sits in the cradle (start/phase < 2). -->
+<PropertyList>
+  <fx>
+    <engine>
+      <name>motor</name>
+      <mode>looped</mode>
+      <path>Sounds/engine-prop.wav</path>
+      <condition> <greater-than> <property>/sim/wx1/ton/rpm</property> <value>50</value> </greater-than> </condition>
+      <volume> <property>/sim/wx1/ton/rpm</property> <factor>0.0002</factor> <offset>0.1</offset> <max>1.0</max> </volume>
+      <pitch> <property>/sim/wx1/ton/rpm</property> <factor>0.00045</factor> <offset>1.2</offset> <min>1.2</min> <max>4.5</max> </pitch>
+    </engine>
+    <propeller>
+      <name>propeller</name>
+      <mode>looped</mode>
+      <path>Sounds/prop.wav</path>
+      <condition> <greater-than> <property>/sim/wx1/ton/rpm</property> <value>500</value> </greater-than> </condition>
+      <volume> <property>/sim/wx1/ton/rpm</property> <factor>0.00006</factor> <max>0.5</max> </volume>
+      <pitch> <property>/sim/wx1/ton/rpm</property> <factor>0.0002</factor> <offset>1.0</offset> <max>3.0</max> </pitch>
+    </propeller>
+    <rumble>
+      <name>rover-rollen</name>
+      <mode>looped</mode>
+      <path>Sounds/rumble.wav</path>
+      <condition> <and>
+        <less-than> <property>/fdm/jsbsim/start/phase</property> <value>2</value> </less-than>
+        <greater-than> <property>/fdm/jsbsim/start/v-mps</property> <value>0.5</value> </greater-than>
+      </and> </condition>
+      <volume> <property>/fdm/jsbsim/start/v-mps</property> <factor>0.04</factor> <max>1.0</max> </volume>
+      <pitch> <property>/fdm/jsbsim/start/v-mps</property> <factor>0.03</factor> <offset>0.7</offset> </pitch>
+    </rumble>
+    <wind>
+      <name>fahrtwind</name>
+      <mode>looped</mode>
+      <path>Sounds/wind.wav</path>
+      <condition> <greater-than> <property>/velocities/airspeed-kt</property> <value>5</value> </greater-than> </condition>
+      <volume> <property>/velocities/airspeed-kt</property> <factor>0.008</factor> <max>0.5</max> </volume>
+      <pitch> <property>/velocities/airspeed-kt</property> <factor>0.01</factor> <offset>0.8</offset> </pitch>
+    </wind>
+  </fx>
+</PropertyList>

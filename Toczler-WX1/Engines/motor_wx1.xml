@@ -1,0 +1,5 @@
+<?xml version="1.0"?>
+<!-- Stand-in for the 24 cm³ piston engine: electric motor with the same maximum power (power can be read directly) -->
+<electric_engine name="motor_wx1">
+  <power unit="WATTS"> 750 </power>
+</electric_engine>

@@ -1,0 +1,75 @@
+<?xml version="1.0"?>
+<!-- Simple autopilot of the Toczler WX-1 (the prototype flew autonomously): heading via bank, altitude via pitch, speed via power.
+     On when ap/enabled = 1. Setpoints: ap/heading-setpoint-deg, ap/altitude-setpoint-ft, ap/speed-setpoint-kt -->
+<system name="autopilot">
+    <property value="0">ap/enabled</property>
+    <property value="90">ap/heading-setpoint-deg</property>
+    <property value="2500">ap/altitude-setpoint-ft</property>
+    <property value="40">ap/speed-setpoint-kt</property>
+    <!-- Climb after launch: ap/steigflug = 1 -> full throttle, altitude via
+         pitch; Nasal switches it off ~50 ft below target altitude, then speed via power again -->
+    <property value="0">ap/steigflug</property>
+    <channel name="Kurs">
+        <fcs_function name="ap/heading-error-deg">
+            <function> <difference> <mod> <sum> <difference> <property>ap/heading-setpoint-deg</property>
+                <property>attitude/psi-deg</property> </difference> <value>540</value> </sum> <value>360</value> </mod>
+                <value>180</value> </difference> </function>
+        </fcs_function>
+        <pure_gain name="ap/roll-setpoint-deg"> <input>ap/heading-error-deg</input> <gain>0.8</gain>
+            <clipto> <min>-20</min> <max>20</max> </clipto> </pure_gain>
+        <summer name="ap/roll-error-deg"> <input>ap/roll-setpoint-deg</input> <input>-attitude/phi-deg</input> </summer>
+        <!-- Anti-windup: hold the integrator while the controller is saturated and the error pushes further in that direction -->
+        <fcs_function name="ap/aileron-halt"> <function> <max> <property>ap/aus</property>
+            <and> <ge> <property>ap/aileron-pid</property> <value>0.599</value> </ge> <gt> <property>ap/roll-error-deg</property> <value>0</value> </gt> </and>
+            <and> <le> <property>ap/aileron-pid</property> <value>-0.599</value> </le> <lt> <property>ap/roll-error-deg</property> <value>0</value> </lt> </and>
+        </max> </function> </fcs_function>
+        <pid name="ap/aileron-pid"> <input>ap/roll-error-deg</input> <kp>0.04</kp> <ki>0.005</ki> <kd>0.0</kd>
+            <trigger>ap/aileron-halt</trigger> <clipto> <min>-0.6</min> <max>0.6</max> </clipto> </pid>
+        <pure_gain name="ap/aileron-cmd"> <input>ap/aileron-pid</input> <gain>ap/enabled</gain> </pure_gain>
+    </channel>
+    <channel name="Hoehe">
+        <summer name="ap/altitude-error-ft"> <input>ap/altitude-setpoint-ft</input> <input>-position/h-sl-ft</input> </summer>
+        <!-- Anti-windup: hold the integrator while the controller is saturated and the error pushes further in that direction -->
+        <fcs_function name="ap/altitude-halt"> <function> <max> <property>ap/aus</property>
+            <and> <ge> <property>ap/altitude-pid</property> <value>9.999</value> </ge> <gt> <property>ap/altitude-error-ft</property> <value>0</value> </gt> </and>
+            <and> <le> <property>ap/altitude-pid</property> <value>-7.999</value> </le> <lt> <property>ap/altitude-error-ft</property> <value>0</value> </lt> </and>
+        </max> </function> </fcs_function>
+        <pid name="ap/altitude-pid"> <input>ap/altitude-error-ft</input> <kp>0.03</kp> <ki>0.003</ki> <kd>0.0</kd>
+            <trigger>ap/altitude-halt</trigger> <clipto> <min>-8</min> <max>10</max> </clipto> </pid>
+        <pure_gain name="ap/vs-daempfung"> <input>velocities/h-dot-fps</input> <gain>-0.15</gain> </pure_gain>
+        <summer name="ap/pitch-setpoint-deg"> <input>ap/altitude-pid</input> <input>ap/vs-daempfung</input> <bias>3</bias>
+            <clipto> <min>-6</min> <max>12</max> </clipto> </summer>
+        <summer name="ap/pitch-error-deg"> <input>ap/pitch-setpoint-deg</input> <input>-attitude/theta-deg</input> </summer>
+        <!-- Anti-windup: hold the integrator while the controller is saturated and the error pushes further in that direction -->
+        <fcs_function name="ap/elevator-halt"> <function> <max> <property>ap/aus</property>
+            <and> <ge> <property>ap/elevator-pid</property> <value>0.599</value> </ge> <lt> <property>ap/pitch-error-deg</property> <value>0</value> </lt> </and>
+            <and> <le> <property>ap/elevator-pid</property> <value>-0.799</value> </le> <gt> <property>ap/pitch-error-deg</property> <value>0</value> </gt> </and>
+        </max> </function> </fcs_function>
+        <pid name="ap/elevator-pid"> <input>ap/pitch-error-deg</input> <kp>-0.06</kp> <ki>-0.02</ki> <kd>0.0</kd>
+            <trigger>ap/elevator-halt</trigger> <clipto> <min>-0.8</min> <max>0.6</max> </clipto> </pid>
+        <pure_gain name="ap/elevator-cmd"> <input>ap/elevator-pid</input> <gain>ap/enabled</gain> </pure_gain>
+    </channel>
+    <channel name="Fahrt">
+        <summer name="ap/speed-error-kt"> <input>ap/speed-setpoint-kt</input> <input>-velocities/vc-kts</input> </summer>
+        <fcs_function name="ap/gas-regler-aus"> <function> <max> <property>ap/aus</property> <property>ap/steigflug</property> </max> </function> </fcs_function>
+        <!-- Anti-windup: hold the integrator while the controller is saturated and the error pushes further in that direction -->
+        <fcs_function name="ap/throttle-halt"> <function> <max> <property>ap/gas-regler-aus</property>
+            <and> <ge> <property>ap/throttle-pid</property> <value>0.699</value> </ge> <gt> <property>ap/speed-error-kt</property> <value>0</value> </gt> </and>
+            <and> <le> <property>ap/throttle-pid</property> <value>-0.299</value> </le> <lt> <property>ap/speed-error-kt</property> <value>0</value> </lt> </and>
+        </max> </function> </fcs_function>
+        <pid name="ap/throttle-pid"> <input>ap/speed-error-kt</input> <kp>0.04</kp> <ki>0.01</ki> <kd>0.0</kd>
+            <trigger>ap/throttle-halt</trigger> <clipto> <min>-0.3</min> <max>0.7</max> </clipto> </pid>
+        <summer name="ap/throttle-sum"> <input>ap/throttle-pid</input> <bias>0.3</bias>
+            <clipto> <min>0</min> <max>1</max> </clipto> </summer>
+        <switch name="ap/throttle-out">
+            <default value="fcs/throttle-cmd-norm[0]"/>
+            <test logic="AND" value="1.0"> ap/enabled GT 0.5
+                ap/steigflug GT 0.5 </test>
+            <test value="ap/throttle-sum"> ap/enabled GT 0.5 </test>
+            <output>fcs/throttle-pos-norm[0]</output>
+        </switch>
+    </channel>
+    <channel name="Aus">
+        <fcs_function name="ap/aus"> <function> <difference> <value>1</value> <property>ap/enabled</property> </difference> </function> </fcs_function>
+    </channel>
+</system>
