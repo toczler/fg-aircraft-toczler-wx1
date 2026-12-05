@@ -8,6 +8,7 @@
   <animation>
     <type>material</type>
     <object-name>Rumpf</object-name>
+    <object-name>Sattel</object-name>
     <property-base>sim/model/livery</property-base>
     <texture-prop>texture</texture-prop>
     <texture>wx1_lack.png</texture>
