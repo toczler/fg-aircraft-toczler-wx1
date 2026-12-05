@@ -67,6 +67,17 @@
       </osd>
     </wx1>
     <chase-distance-m type="double">-8</chase-distance-m>
+    <!-- A drone has no pilot: no red-out/black-out (FPV camera). Only the thresholds, not redout/enabled (a user setting that is saved). -->
+    <rendering>
+      <redout>
+        <parameters>
+          <blackout-onset-g type="double">90</blackout-onset-g>
+          <blackout-complete-g type="double">99</blackout-complete-g>
+          <redout-onset-g type="double">-90</redout-onset-g>
+          <redout-complete-g type="double">-99</redout-complete-g>
+        </parameters>
+      </redout>
+    </rendering>
     <menubar>
       <default>
         <menu n="100">
@@ -75,6 +86,18 @@
           <item>
             <label>Automatic launch (rover)</label>
             <binding><command>nasal</command><script>wx1.start_auto();</script></binding>
+          </item>
+          <item>
+            <label>Drive rover by hand on/off</label>
+            <binding><command>nasal</command><script>wx1.fahren_umschalten();</script></binding>
+          </item>
+          <item>
+            <label>Back on the rover (runway)</label>
+            <binding><command>nasal</command><script>wx1.zurueck_auf_rover();</script></binding>
+          </item>
+          <item>
+            <label>Damage on/off</label>
+            <binding><command>nasal</command><script>schaden.umschalten();</script></binding>
           </item>
           <item>
             <label>Select livery</label>
@@ -93,7 +116,10 @@
     </menubar>
     <help>
       <title>Toczler WX-1</title>
-      <line>Menu WX-1: Automatic launch (rover), Autopilot on/off.</line>
+      <line>Menu WX-1: Automatic launch (rover), Drive rover by hand, Back on the rover (runway), Autopilot on/off.</line>
+      <line>Drive rover by hand: stick or arrow keys up/down = speed (forward up to 29 km/h, back up to 11 km/h), left/right = steer, B = brake.</line>
+      <line>Back on the rover: puts the WX-1 on the launch rover at the active runway (by wind) of the nearest airport, and repairs everything.</line>
+      <line>Damage: propeller breaks on ground contact while turning, wings break on hard tip strikes, above 8 g or 45 m/s; hard impacts destroy the WX-1; the rover breaks when it tips over (25°). Menu WX-1 → Damage on/off.</line>
       <line>Autopilot: /fdm/jsbsim/ap/enabled (1 = on), setpoints ap/heading-setpoint-deg, ap/altitude-setpoint-ft, ap/speed-setpoint-kt.</line>
     </help>
   </sim>
@@ -101,6 +127,9 @@
     <osd>
       <file>Aircraft/Toczler-WX1/Nasal/osd.nas</file>
     </osd>
+    <schaden>
+      <file>Aircraft/Toczler-WX1/Nasal/schaden.nas</file>
+    </schaden>
     <wx1>
       <script><![CDATA[
         # Two ways to start:
@@ -113,7 +142,8 @@
         var P = "/fdm/jsbsim/start/phase";
         var V_AUS = 25.0;
         var frei = nil;          # state after release
-        var s_rad = 0;
+        var s_l = 0; var s_r = 0;   # distance rolled by the left / right wheels (m)
+        var SPUR_HALB = 0.78;       # half track width (m)
 
         var autopilot_an = func(plus_ft) {
             setprop("/fdm/jsbsim/ap/heading-setpoint-deg", getprop("/orientation/heading-deg"));
@@ -151,7 +181,8 @@
         # beacon: double flash every 1.2 s
         var rundum = maketimer(0.04, func {
             var t = math.mod(getprop("/sim/time/elapsed-sec") or 0, 1.2);
-            setprop("/sim/wx1/rover/rundum", (t < 0.08 or (t > 0.22 and t < 0.30)) ? 1.0 : 0.1);
+            var an = !getprop("/sim/wx1/schaden/rover");               # damaged rover: beacon off
+            setprop("/sim/wx1/rover/rundum", an and (t < 0.08 or (t > 0.22 and t < 0.30)) ? 1.0 : 0.1);
         });
         rundum.start();
 
@@ -161,7 +192,8 @@
         var rover_fahren = func(dt) {
             var f = frei;
             if (f.fahrt == 0) { f.v = math.max(f.v - 4.0 * dt, 5); if (f.v <= 5) f.fahrt = 1; }
-            elsif (f.fahrt == 1) { f.psi = math.min(f.psi + f.v / R_KURVE * dt, math.pi / 2); if (f.psi >= math.pi / 2) f.fahrt = 2; }
+            f.omega = (f.fahrt == 1) ? f.v / R_KURVE : (f.fahrt == 3 ? -f.v / R_KURVE : 0);   # turn rate for the wheels
+            if (f.fahrt == 1) { f.psi = math.min(f.psi + f.v / R_KURVE * dt, math.pi / 2); if (f.psi >= math.pi / 2) f.fahrt = 2; }
             elsif (f.fahrt == 2) { if (f.y >= Y_PARK - R_KURVE) f.fahrt = 3; }
             elsif (f.fahrt == 3) { f.psi = math.max(f.psi - f.v / R_KURVE * dt, 0); if (f.psi <= 0) f.fahrt = 4; }
             elsif (f.fahrt == 4) { f.v = math.max(f.v - 2.0 * dt, 0); if (f.v <= 0) { f.fahrt = 5; gui.popupTip("Launch rover parked", 3); } }
@@ -176,26 +208,62 @@
             return c;
         };
 
-        var schritt = func {
+        # Rover driven by hand (phase 3): stick/arrow keys up/down = target speed, left/right (aileron + rudder) = steering,
+        # brakes (B) = stop. Steering angle is limited by speed (max 2 m/s² sideways): the drone sits 2.28 m high on a
+        # 1.56 m wide rover and would tip it over in a tight turn.
+        var V_VOR = 8.0; var V_RUECK = 3.0; var RADSTAND = 2.78; var A_QUER = 2.0;
+        var lenk = 0;
+        var hand_fahren = func(dt) {
+            var hoch = getprop("/controls/flight/elevator") or 0;    # FlightGear: + = stick forward / arrow up
+            if (math.abs(hoch) < 0.05) hoch = 0;
+            var v_soll = hoch >= 0 ? hoch * V_VOR : hoch * V_RUECK;
+            # brake (B): stop and stay stopped – the arrow keys keep their elevator value like a cruise control, so it is
+            # set back to 0; otherwise the rover drove on as soon as B was released
+            if ((getprop("/controls/gear/brake-left") or 0) > 0.3 or (getprop("/controls/gear/brake-right") or 0) > 0.3) {
+                v_soll = 0;
+                setprop("/controls/flight/elevator", 0);
+            }
+            var v = math.abs(getprop("/fdm/jsbsim/start/v-mps") or 0);
+            var seite = (getprop("/controls/flight/aileron") or 0) + (getprop("/controls/flight/rudder") or 0);
+            seite = math.max(-1, math.min(1, seite));
+            var max_deg = math.min(30, math.atan2(RADSTAND * A_QUER, math.max(v * v, 0.01)) * R2D);
+            var ziel = seite * max_deg;
+            var schritt_deg = 40 * dt;                 # wheels turn at most 40°/s
+            lenk += math.max(-schritt_deg, math.min(schritt_deg, ziel - lenk));
+            setprop("/fdm/jsbsim/start/fahr-v-soll-mps", v_soll);
+            setprop("/fdm/jsbsim/start/lenk-deg", lenk);
+        };
+
+        var warte_motor = nil;   # timer: spool up the engine once the drone rests on the rover
+        var lauf = 0;            # loop id: after "Back on the rover" or a reposition the old loop ends
+        var schritt = func(id) {
+            if (id != lauf) return;
             var dt = getprop("/sim/time/delta-sec") or 0;
             var phase = getprop(P);
+            if (phase == 3) hand_fahren(dt);
+            elsif (lenk != 0) { lenk = 0; setprop("/fdm/jsbsim/start/lenk-deg", 0); }
             if (phase == 1 and getprop("/fdm/jsbsim/start/v-mps") >= V_AUS) {
                 setprop(P, 2);
                 frei = { pos: geo.aircraft_position(), alt: getprop("/position/altitude-agl-ft") * FT2M,
                          v: getprop("/fdm/jsbsim/start/v-mps"), s: nil,
-                         hdg: getprop("/orientation/heading-deg"), x: 0, y: 0, psi: 0, fahrt: 0,
+                         hdg: getprop("/orientation/heading-deg"), x: 0, y: 0, psi: 0, fahrt: 0, omega: 0,
                          boden: geo.aircraft_position().alt() - 2.28, t_boden: 0 };   # ground elevation under the rover (m)
                 autopilot_an(500);
                 steigflug();
                 gui.popupTip("WX-1 released at " ~ sprintf("%.0f", frei.v * 3.6) ~ " km/h – autopilot on", 4);
             }
-            if (frei == nil) {                         # on the rover: wheels turn with ground speed
-                s_rad += (getprop("/fdm/jsbsim/start/v-mps") or 0) * dt;
+            if (frei == nil) {                         # on the rover: wheels turn with ground speed (also backwards);
+                # the model steers like a tank (skid steering): in a turn the outer wheels roll faster
+                var v = getprop("/fdm/jsbsim/start/v-mps") or 0;
+                var w = getprop("/fdm/jsbsim/velocities/r-rad_sec") or 0;
+                s_l += (v + w * SPUR_HALB) * dt;
+                s_r += (v - w * SPUR_HALB) * dt;
             } elsif (frei.s == nil) {                  # release frame: rover and drone still together (no 20 cm jump)
                 frei.s = 0;
             } else {                                   # aircraft flies on, rover drives off the runway and parks
                 rover_fahren(dt);
-                s_rad += frei.v * dt;
+                s_l += (frei.v + frei.omega * SPUR_HALB) * dt;
+                s_r += (frei.v - frei.omega * SPUR_HALB) * dt;
                 # rover position -> offset in the aircraft frame (model: x aft, y right) and relative heading
                 var ac = geo.aircraft_position();
                 var c = rover_pos();
@@ -219,9 +287,10 @@
                 setprop(A ~ "sichtbar", d < 1500);
                 if (frei.fahrt == 5 and d > 1500) { rover_kamera(); return; }    # parked and far away: stop updating
             }
-            setprop(A ~ "rad-deg", math.mod(s_rad / 0.42 * R2D, 360));
+            setprop(A ~ "rad-l-deg", math.mod(s_l / 0.42 * R2D, 360));
+            setprop(A ~ "rad-r-deg", math.mod(s_r / 0.42 * R2D, 360));
             rover_kamera();
-            settimer(schritt, 0);
+            settimer(func schritt(id), 0);
         };
 
         # sound rpm: propeller rpm of the flight model, slightly smoothed (the engine also runs while on the rover).
@@ -237,30 +306,187 @@
         # called from the menu: launch rover drives off, releases at 90 km/h, autopilot takes over
         var bereit = 0;
         var start_auto = func {
-            if (!bereit or getprop(P) != 0) { gui.popupTip("Launch not possible: only once, on the ground on the launch rover", 4); return; }
+            if (schaden.rover_kaputt()) { gui.popupTip("Launch rover damaged – menu WX-1 → Back on the rover", 5); return; }
+            if (getprop("/sim/wx1/schaden/zerstoert")) { gui.popupTip("WX-1 destroyed – menu WX-1 → Back on the rover", 5); return; }
+            var ph = getprop(P);
+            if (!bereit or (ph != 0 and ph != 3)) {
+                gui.popupTip("Launch not possible: only on the ground on the launch rover (menu WX-1 → Back on the rover)", 5); return;
+            }
+            if (ph == 3) {                            # driven by hand: stop first, then launch from standstill
+                hand_aus();
+                gui.popupTip("Launch rover stops – launch follows", 3);
+                var id = lauf;
+                var warte = maketimer(0.25, func {
+                    if (id != lauf or getprop(P) != 0) { warte.stop(); return; }
+                    if (math.abs(getprop("/fdm/jsbsim/start/v-mps") or 0) < 0.3) { warte.stop(); start_auto(); }
+                });
+                warte.start();
+                return;
+            }
             bereit = 0;
             setprop(P, 1); interpolate("/controls/engines/engine[0]/throttle", 1.0, 2);
             gui.popupTip("Launch rover is moving", 3);
         };
+        # leave hand driving: centre the controls (they also move the drone's control surfaces), rover brakes to a stop
+        var hand_aus = func {
+            setprop(P, 0);
+            setprop("/fdm/jsbsim/start/fahr-v-soll-mps", 0);
+            foreach (var s; ["elevator", "aileron", "rudder"]) setprop("/controls/flight/" ~ s, 0);
+        };
+        var fahren_umschalten = func {
+            var ph = getprop(P);
+            if (ph != 3 and schaden.rover_kaputt()) { gui.popupTip("Launch rover damaged – menu WX-1 → Back on the rover", 5); return; }
+            if (ph == 3) { hand_aus(); gui.popupTip("Rover: hand driving off – rover stops", 3); return; }
+            if (!bereit or ph != 0) {
+                gui.popupTip("Hand driving only on the ground on the launch rover (menu WX-1 → Back on the rover)", 5); return;
+            }
+            foreach (var s; ["elevator", "aileron", "rudder"]) setprop("/controls/flight/" ~ s, 0);
+            setprop("/fdm/jsbsim/start/fahr-v-soll-mps", 0);
+            setprop(P, 3);
+            gui.popupTip("Rover driven by hand: up/down = speed, left/right = steer, B = brake. Menu again = off, launch works from here", 8);
+        };
+        # put the WX-1 back on the launch rover: nearest airport, active runway by wind (like "best runway" in the airport dialog)
+        # Last plausible position, once per second. After a crash the flight model can blow up numerically (position
+        # thousands of km away, altitude -660000 ft); "Back on the rover" then looked for the airport nearest to that
+        # nonsense position (EDRF instead of EDDE), where no scenery was loaded, and hung.
+        var gut_pos = nil;
+        var lage_plausibel = func {
+            var agl = getprop("/position/altitude-agl-ft");
+            var gs = getprop("/velocities/groundspeed-kt");
+            return getprop("/sim/signals/fdm-initialized") and agl != nil and agl == agl and agl > -30 and agl < 30000
+                and gs != nil and gs == gs and gs < 150 and getprop("/position/altitude-ft") != -9999;
+        };
+        var merken = maketimer(1, func {
+            if (lage_plausibel() and !getprop("/fdm/jsbsim/forces/hold-down")) gut_pos = geo.aircraft_position();
+        });
+        merken.start();
+        var zurueck_auf_rover = func {
+            var apt = nil;
+            if (lage_plausibel()) apt = airportinfo();
+            elsif (gut_pos != nil) apt = airportinfo(gut_pos.lat(), gut_pos.lon());     # flight model blown up
+            if (apt == nil and getprop("/sim/wx1/rover-bahn")) apt = airportinfo(split(" ", getprop("/sim/wx1/rover-bahn"))[0]);
+            if (apt == nil) { gui.popupTip("No airport found nearby", 4); return; }
+            # runway with the most headwind (at least 300 m long if there is one)
+            var wind = getprop("/environment/wind-from-heading-deg") or 0;
+            var bahn = nil; var best = 999;
+            foreach (var id; keys(apt.runways)) {
+                var r = apt.runways[id];
+                var abw = math.abs(geo.normdeg180(r.heading - wind)) + (r.length < 300 ? 1000 : 0);
+                if (abw < best) { best = abw; bahn = id; }
+            }
+            if (bahn == nil) { gui.popupTip("No runway at " ~ apt.id, 4); return; }
+            var r = apt.runways[bahn];
+            # 1. FlightGear reposition to that runway: builds a completely new flight model. Without it a flight model that had
+            #    blown up numerically in a crash (NaN, 10^9 m/s) stayed broken and exploded again at the next launch.
+            #    Rover wheels retracted first (phase 2), so FlightGear sets the drone down calmly on its own skids.
+            # 2. as soon as it stands there: JSBSim hold-down (speed and rotation 0 at once), rover wheels out, lift it to rover
+            #    height (ground + 2.28 m + 0.1 m), level, 40 m past the threshold; after 0.7 s release, rover start state.
+            #    (Rover wheels extended at ground level would sit 2.28 m inside the runway: the ground springs throw it away.)
+            var ziel = geo.Coord.new().set_latlon(r.lat, r.lon);
+            ziel.apply_course_distance(r.heading, 40);
+            var war_fahren = getprop(P) == 3;     # driven by hand before: stay in hand driving afterwards
+            umsetzen += 1; var u = umsetzen;
+            lauf += 1; frei = nil; bereit = 0;
+            setprop("/fdm/jsbsim/ap/enabled", 0);
+            setprop("/fdm/jsbsim/ap/steigflug", 0);
+            setprop("/fdm/jsbsim/start/fahr-v-soll-mps", 0);
+            setprop("/controls/engines/engine[0]/throttle", 0);
+            foreach (var k; ["elevator", "aileron", "rudder"]) setprop("/controls/flight/" ~ k, 0);
+            setprop(P, 2);
+            schaden.reparieren();                 # new drone, new rover
+            setprop("/sim/wx1/rover-bahn", apt.id ~ " " ~ bahn ~ " " ~ sprintf("%.1f", r.heading));   # for scripts/tests
+            setprop("/sim/wx1/auf-rover", 1);     # fdm_start: put the WX-1 on the rover even after an --in-air start
+            setprop("/sim/presets/airport-id", apt.id);
+            setprop("/sim/presets/runway", bahn);
+            setprop("/sim/presets/runway-requested", 1);
+            setprop("/sim/presets/parkpos", "");
+            foreach (var k; ["longitude-deg", "latitude-deg", "altitude-ft"]) setprop("/sim/presets/" ~ k, -9999);
+            foreach (var k; ["airspeed-kt", "offset-distance-nm", "offset-azimuth-deg", "glideslope-deg"]) setprop("/sim/presets/" ~ k, 0);
+            setprop("/sim/presets/heading-deg", 9999);
+            setprop("/sim/presets/onground", 1);
+            gui.popupTip("WX-1 back on the launch rover: " ~ apt.id ~ " runway " ~ bahn, 5);
+            # Wait until FlightGear has really rebuilt the flight model: /sim/fdm-initialized must go false once. Without
+            # this the old flight model (still "initialized") passed the checks below right after a crash, it was put on
+            # the rover, and then the actual reposition dropped it from 14 m onto its back.
+            var neu_aufgebaut = 0;
+            var lauscher = setlistener("/sim/fdm-initialized", func(n) { if (!n.getBoolValue()) neu_aufgebaut = 1; }, 0, 0);
+            fgcommand("reposition");
+            var n = 0;
+            var warte = maketimer(0.25, func {
+                n += 1;
+                if (u != umsetzen) { warte.stop(); removelistener(lauscher); return; }
+                if (n > 160) { warte.stop(); removelistener(lauscher); setprop("/sim/wx1/rover-bereit", 1); gui.popupTip("Back on the rover failed – try again", 5); return; }
+                if (n < 4 or !neu_aufgebaut or !getprop("/sim/fdm-initialized") or !getprop("/sim/signals/fdm-initialized")
+                    or !getprop("/sim/sceneryloaded")) return;
+                var agl = getprop("/position/altitude-agl-ft");
+                if (agl == nil or agl != agl or agl > 15 or agl < -10) return;          # not set down on its skids yet (or NaN)
+                if (geo.aircraft_position().distance_to(ziel) > 400) return;
+                warte.stop(); removelistener(lauscher);
+                # ground height only now, with the scenery around the runway loaded again. Measured before the reposition it
+                # was missing after a crash far away (scenery unloaded): the fallback apt.elevation (EDDE 316 m, ground at
+                # the threshold 304 m) set the rover 12 m too high, it fell and landed on its back.
+                var gi = geodinfo(ziel.lat(), ziel.lon());
+                var boden = (gi != nil and gi[0] != nil) ? gi[0] : getprop("/position/ground-elev-m");
+                setprop("/fdm/jsbsim/forces/hold-down", 1);
+                settimer(func {
+                    if (u != umsetzen) return;
+                    setprop(P, 0);
+                    setprop("/position/latitude-deg", ziel.lat());
+                    setprop("/position/longitude-deg", ziel.lon());
+                    setprop("/position/altitude-ft", (boden + 2.28 + 0.1) * M2FT);
+                    setprop("/orientation/roll-deg", 0);
+                    setprop("/orientation/pitch-deg", 0);
+                    setprop("/orientation/heading-deg", r.heading);
+                    settimer(func {
+                        if (u != umsetzen) return;
+                        setprop("/fdm/jsbsim/forces/hold-down", 0);
+                        schaden.reparieren();
+                        fdm_start();
+                        if (war_fahren) setprop(P, 3);
+                        setprop("/sim/wx1/rover-bereit", 1);        # for scripts/tests: done
+                    }, 0.7);
+                }, 0.3);
+            });
+            setprop("/sim/wx1/rover-bereit", 0);
+            warte.start();
+        };
+        var umsetzen = 0;        # counts "Back on the rover" requests; a newer one ends the waiting of an older one
         # Scripts (telnet/props, where Nasal is blocked in secure mode) trigger the launch via a property:
         # set /sim/wx1/launch-request = 1
         setlistener("/sim/wx1/launch-request", func(n) {
             if (n.getBoolValue()) { n.setBoolValue(0); start_auto(); }
+        }, 0, 0);
+        # likewise /sim/wx1/drive-request = 1 (hand driving on/off) and /sim/wx1/rover-request = 1 (back on the rover)
+        setlistener("/sim/wx1/drive-request", func(n) {
+            if (n.getBoolValue()) { n.setBoolValue(0); fahren_umschalten(); }
+        }, 0, 0);
+        setlistener("/sim/wx1/rover-request", func(n) {
+            if (n.getBoolValue()) { n.setBoolValue(0); zurueck_auf_rover(); }
         }, 0, 0);
         var autopilot_umschalten = func {
             if (getprop("/fdm/jsbsim/ap/enabled")) { setprop("/fdm/jsbsim/ap/enabled", 0); gui.popupTip("Autopilot off", 3); }
             else { autopilot_an(0); gui.popupTip("Autopilot on: hold heading and altitude, 40 kt", 3); }
         };
 
-        setlistener("/sim/signals/fdm-initialized", func(n) {
-            if (!n.getBoolValue()) return;
+        var fdm_start = func {
             setprop("/fdm/jsbsim/propulsion/set-running", -1);      # engine on
-            foreach (var k; ["dx-m", "dy-m", "dz-m", "gier-deg", "nick-deg", "roll-deg", "rad-deg"]) setprop(A ~ k, 0);
+            foreach (var k; ["dx-m", "dy-m", "dz-m", "gier-deg", "nick-deg", "roll-deg", "rad-l-deg", "rad-r-deg"]) setprop(A ~ k, 0);
+            lauf += 1; bereit = 0; lenk = 0;                         # also when called again: old loops/timers end
+            if (warte_motor != nil) warte_motor.stop();
             frei = nil; rover_kamera();                              # rover camera has a position also for --in-air
-            if (getprop("/sim/presets/onground")) {
+            # on the ground: start option, or menu "Back on the rover" (sets its own flag, because after an --in-air start
+            # presets/onground stays false)
+            var auf_rover = getprop("/sim/presets/onground") or getprop("/sim/wx1/auf-rover");
+            if (auf_rover) {
+                setprop("/sim/wx1/auf-rover", 0);
                 setprop(A ~ "sichtbar", 1);
                 setprop(P, 0);
-                frei = nil; s_rad = 0;
+                setprop("/fdm/jsbsim/start/fahr-v-soll-mps", 0);
+                setprop("/fdm/jsbsim/start/lenk-deg", 0);
+                setprop("/fdm/jsbsim/ap/enabled", 0);
+                setprop("/fdm/jsbsim/ap/steigflug", 0);
+                foreach (var s; ["elevator", "aileron", "rudder"]) setprop("/controls/flight/" ~ s, 0);
+                frei = nil; s_l = 0; s_r = 0;
                 # Engine runs on the rover as in the Laima launch: throttle up gently – a step would throw the drone
                 # off the cradle by propeller torque. Standing: idle 0.15 within 3 s; departure: full throttle within 2 s;
                 # the cradle holds the thrust (Systems/rover.xml), after release the autopilot controls the throttle.
@@ -268,8 +494,8 @@
                 # Only spool up when scenery is loaded and the drone has rested 2 s on all 4 rover wheels –
                 # otherwise thrust builds while FlightGear is still placing it on the ground (the drone flew off).
                 var ruhig = 0;
-                var warte_motor = maketimer(0.5, func {
-                    var steht = getprop("/sim/sceneryloaded") and getprop(P) == 0;
+                warte_motor = maketimer(0.5, func {
+                    var steht = getprop("/sim/sceneryloaded") and (getprop(P) == 0 or getprop(P) == 3);
                     for (var i = 5; i <= 8; i += 1) steht = steht and getprop("/fdm/jsbsim/gear/unit[" ~ i ~ "]/WOW");
                     ruhig = steht ? ruhig + 1 : 0;
                     if (ruhig >= 4) { warte_motor.stop(); interpolate("/controls/engines/engine[0]/throttle", 0.15, 3); }
@@ -278,19 +504,25 @@
                 # Launch via menu "WX-1 → Automatic launch". For videos/scripts an automatic departure is available:
                 # --prop:/sim/wx1/abfahrt-s=20 (seconds after loading)
                 bereit = 1;
-                settimer(schritt, 0);
+                var id = lauf;
+                settimer(func schritt(id), 0);
                 var abfahrt = num(getprop("/sim/wx1/abfahrt-s") or 0) or 0;
                 if (abfahrt > 0) {
                     gui.popupTip("WX-1 on the launch rover – departure in " ~ abfahrt ~ " s", 4);
-                    settimer(start_auto, abfahrt);
+                    settimer(func { if (id == lauf) start_auto(); }, abfahrt);
                 } else {
                     gui.popupTip("WX-1 on the launch rover – menu WX-1 → Automatic launch", 6);
                 }
             } else {
                 setprop(A ~ "sichtbar", 0);
                 setprop(P, 2);                                       # no rover, contacts retracted
-                settimer(func { autopilot_an(0); }, 3);
+                var id = lauf;
+                settimer(func { if (id == lauf) autopilot_an(0); }, 3);
             }
+        };
+        # not while "Back on the rover" is under way (it calls fdm_start itself once the drone is held at rover height)
+        setlistener("/sim/signals/fdm-initialized", func(n) {
+            if (n.getBoolValue() and getprop("/sim/wx1/rover-bereit") != 0) fdm_start();
         }, 1, 0);
       ]]></script>
     </wx1>

@@ -55,32 +55,35 @@
             <static_friction> 0.6 </static_friction> <dynamic_friction> 0.4 </dynamic_friction>
             <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 20 </damping_coeff>
         </contact>
+        <!-- Rover wheels: 2.28 m below and ~1.4 m ahead/behind the CG, the drone has a small pitch inertia (Iyy 1.55 slug ft²).
+             Damping 6 gave c_pitch * dt / Iyy = 2.7 > 2: JSBSim's Euler integrator oscillated at 60 Hz (pitch rate +-0.33 rad/s
+             every step, +-3 g at the eyepoint -> red screen in the FPV camera). Damping 3: 1.35, stable. -->
         <contact type="BOGEY" name="AUTO_VL">
             <location unit="IN"> <x> -57.9 </x> <y> -30.7 </y> <z> -89.8 </z> </location>
             <static_friction> 0.9 </static_friction> <dynamic_friction> 0.6 </dynamic_friction>
             <rolling_friction> 0.015 </rolling_friction>
-            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 6 </damping_coeff>
-            <max_steer unit="DEG"> 0 </max_steer> <brake_group> NONE </brake_group> <retractable> 1 </retractable>
+            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 3 </damping_coeff>
+            <max_steer unit="DEG"> 30 </max_steer> <brake_group> NONE </brake_group> <retractable> 1 </retractable>
         </contact>
         <contact type="BOGEY" name="AUTO_VR">
             <location unit="IN"> <x> -57.9 </x> <y> 30.7 </y> <z> -89.8 </z> </location>
             <static_friction> 0.9 </static_friction> <dynamic_friction> 0.6 </dynamic_friction>
             <rolling_friction> 0.015 </rolling_friction>
-            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 6 </damping_coeff>
-            <max_steer unit="DEG"> 0 </max_steer> <brake_group> NONE </brake_group> <retractable> 1 </retractable>
+            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 3 </damping_coeff>
+            <max_steer unit="DEG"> 30 </max_steer> <brake_group> NONE </brake_group> <retractable> 1 </retractable>
         </contact>
         <contact type="BOGEY" name="AUTO_HL">
             <location unit="IN"> <x> 51.6 </x> <y> -30.7 </y> <z> -89.8 </z> </location>
             <static_friction> 0.9 </static_friction> <dynamic_friction> 0.6 </dynamic_friction>
             <rolling_friction> 0.015 </rolling_friction>
-            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 6 </damping_coeff>
+            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 3 </damping_coeff>
             <max_steer unit="DEG"> 0 </max_steer> <brake_group> NONE </brake_group> <retractable> 1 </retractable>
         </contact>
         <contact type="BOGEY" name="AUTO_HR">
             <location unit="IN"> <x> 51.6 </x> <y> 30.7 </y> <z> -89.8 </z> </location>
             <static_friction> 0.9 </static_friction> <dynamic_friction> 0.6 </dynamic_friction>
             <rolling_friction> 0.015 </rolling_friction>
-            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 6 </damping_coeff>
+            <spring_coeff unit="LBS/FT"> 200 </spring_coeff> <damping_coeff unit="LBS/FT/SEC"> 3 </damping_coeff>
             <max_steer unit="DEG"> 0 </max_steer> <brake_group> NONE </brake_group> <retractable> 1 </retractable>
         </contact>
     </ground_reactions>
@@ -94,11 +97,22 @@
     </propulsion>
     <system file="autopilot"/>
     <system file="rover"/>
+    <system file="schaden"/>
     <external_reactions>
         <!-- The rover pushes via the cradle (force at the CG, forward) -->
         <force name="rover" frame="BODY" unit="LBS">
             <location unit="IN"> <x> 0.79 </x> <y> 0 </y> <z> 0 </z> </location>
             <direction> <x> 1 </x> <y> 0 </y> <z> 0 </z> </direction>
+        </force>
+        <!-- Roll damping of the heavy rover frame (Systems/rover.xml, start/roll-daempf-lbs): two opposite vertical forces
+             1 ft right and left of the CG = a pure roll moment, only while the drone sits in the cradle. -->
+        <force name="rover-roll-r" frame="BODY" unit="LBS">
+            <location unit="IN"> <x> 0.79 </x> <y> 12 </y> <z> 0 </z> </location>
+            <direction> <x> 0 </x> <y> 0 </y> <z> 1 </z> </direction>
+        </force>
+        <force name="rover-roll-l" frame="BODY" unit="LBS">
+            <location unit="IN"> <x> 0.79 </x> <y> -12 </y> <z> 0 </z> </location>
+            <direction> <x> 0 </x> <y> 0 </y> <z> -1 </z> </direction>
         </force>
     </external_reactions>
     <flight_control name="toczler-wx1">
@@ -135,9 +149,10 @@
     <aerodynamics>
         <axis name="LIFT">
             <function name="aero/coefficient/CLalpha">
-                <description>Lift vs. angle of attack</description>
+                <description>Lift vs. angle of attack (half of it per broken wing, Systems/schaden.xml)</description>
                 <product>
                 <property>aero/qbar-area</property>
+                <property>schaden/auftrieb-faktor</property>
                 <table>
                     <independentVar>aero/alpha-rad</independentVar>
                     <tableData>
@@ -229,6 +244,11 @@
             </function>
         </axis>
         <axis name="ROLL">
+            <function name="aero/coefficient/Cl-schaden">
+                <description>Roll moment from a broken wing: its lift is missing on one side (+ = right wing down)</description>
+                <product> <property>aero/qbar-area</property> <property>metrics/bw-ft</property>
+                    <property>schaden/roll-faktor</property> <value>0.1</value> </product>
+            </function>
             <function name="aero/coefficient/Clb">
                 <description>Roll moment due to sideslip (dihedral)</description>
                 <product>

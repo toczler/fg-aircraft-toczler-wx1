@@ -35,8 +35,17 @@ Command line alternative: `fgfs --fg-aircraft=<folder> --aircraft=toczler-wx1`
 
 **Air start:** Start with `--in-air --altitude=2500 --vc=40`. The autopilot switches itself on after 3 s.
 
+**Wrong start position?** If you started in the air, at a parking spot or on a helipad, choose **WX-1 → Back on the rover (runway)**. The WX-1 is put on the launch rover at the runway of the nearest airport that has the most headwind.
+
+**Drive the rover yourself:** **WX-1 → Drive rover by hand on/off**. Stick or arrow keys up/down set the speed (forward up to 29 km/h, backward up to 11 km/h), left/right steers, B brakes to a stop (it stays stopped until you give speed again). Steering is limited at higher speed so the rover does not tip over. *Automatic launch* also works from here: the rover stops first, then the launch run begins.
+
+**Damage:** The propeller breaks when the WX-1 touches the ground while it turns. A wing breaks when its tip hits the ground hard, above 8 g or above 45 m/s. A hard impact destroys the WX-1. The rover breaks when it tips over (25°); then it can neither drive nor launch. **WX-1 → Back on the rover** repairs everything, **WX-1 → Damage on/off** switches the damage model off.
+
 **WX-1 menu:**
 - *Automatic launch (rover)*
+- *Drive rover by hand on/off*
+- *Back on the rover (runway)*
+- *Damage on/off*
 - *Select livery*
 - *FPV OSD on/off*
 - *Autopilot on/off*

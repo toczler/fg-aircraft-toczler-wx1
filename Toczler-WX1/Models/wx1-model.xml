@@ -61,6 +61,19 @@
     <type>select</type> <object-name>Propeller_Scheibe</object-name>
     <condition> <greater-than> <property>/fdm/jsbsim/propulsion/engine/propeller-rpm</property> <value>500</value> </greater-than> </condition>
   </animation>
+  <!-- damage (Nasal/schaden.nas): broken propeller and wings disappear -->
+  <animation>
+    <type>select</type> <object-name>Propeller</object-name> <object-name>Propeller_Scheibe</object-name> <object-name>Spinner</object-name>
+    <condition> <not> <property>/fdm/jsbsim/schaden/propeller</property> </not> </condition>
+  </animation>
+  <animation>
+    <type>select</type> <object-name>Fluegel_L</object-name> <object-name>Klappe_L</object-name> <object-name>Querruder_L</object-name> <object-name>Randbogen_L</object-name>
+    <condition> <not> <property>/fdm/jsbsim/schaden/fluegel-l</property> </not> </condition>
+  </animation>
+  <animation>
+    <type>select</type> <object-name>Fluegel_R</object-name> <object-name>Klappe_R</object-name> <object-name>Querruder_R</object-name> <object-name>Randbogen_R</object-name>
+    <condition> <not> <property>/fdm/jsbsim/schaden/fluegel-r</property> </not> </condition>
+  </animation>
   <animation>
     <type>noshadow</type> <object-name>Propeller_Scheibe</object-name>
   </animation>

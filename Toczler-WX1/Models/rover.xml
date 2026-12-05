@@ -6,16 +6,30 @@
 <PropertyList>
   <path>rover.ac</path>
 
-  <!-- Wheels: rotation angle from distance driven (forward = -x -> negative about +y) -->
+  <!-- Wheels: rotation angle from distance driven (forward = -x -> negative about +y). The rover steers like a tank (skid
+       steering, wheels stay straight – there is no room to turn them next to the chassis): in a turn the outer side rolls faster.
+       Left = Rad_*_L (y < 0): /sim/wx1/rover/rad-l-deg, right: rad-r-deg. -->
   <animation>
-    <type>rotate</type> <object-name>Rad_vorn_L</object-name> <object-name>Rad_vorn_R</object-name>
-    <property>/sim/wx1/rover/rad-deg</property> <factor>-1</factor>
+    <type>rotate</type> <object-name>Rad_vorn_L</object-name>
+    <property>/sim/wx1/rover/rad-l-deg</property> <factor>-1</factor>
     <center> <x-m>-1.42</x-m> <y-m>0</y-m> <z-m>0.42</z-m> </center>
     <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
   </animation>
   <animation>
-    <type>rotate</type> <object-name>Rad_hinten_L</object-name> <object-name>Rad_hinten_R</object-name>
-    <property>/sim/wx1/rover/rad-deg</property> <factor>-1</factor>
+    <type>rotate</type> <object-name>Rad_vorn_R</object-name>
+    <property>/sim/wx1/rover/rad-r-deg</property> <factor>-1</factor>
+    <center> <x-m>-1.42</x-m> <y-m>0</y-m> <z-m>0.42</z-m> </center>
+    <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>rotate</type> <object-name>Rad_hinten_L</object-name>
+    <property>/sim/wx1/rover/rad-l-deg</property> <factor>-1</factor>
+    <center> <x-m>1.36</x-m> <y-m>0</y-m> <z-m>0.42</z-m> </center>
+    <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
+  </animation>
+  <animation>
+    <type>rotate</type> <object-name>Rad_hinten_R</object-name>
+    <property>/sim/wx1/rover/rad-r-deg</property> <factor>-1</factor>
     <center> <x-m>1.36</x-m> <y-m>0</y-m> <z-m>0.42</z-m> </center>
     <axis> <x>0</x> <y>1</y> <z>0</z> </axis>
   </animation>

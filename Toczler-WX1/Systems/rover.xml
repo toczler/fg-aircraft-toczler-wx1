@@ -1,13 +1,29 @@
 <?xml version="1.0"?>
-<!-- Launch rover with cradle mast (launch as with Laima 1998, McGeer). Assumptions: 2.5 m/s², release at 25 m/s = 90 km/h. -->
+<!-- Launch rover with cradle mast (launch as with Laima 1998, McGeer). Assumptions: 2.5 m/s², release at 25 m/s = 90 km/h.
+     start/phase: 0 = standing on the rover, 1 = launch run, 2 = released (flying), 3 = rover driven by hand (drone still in the cradle).
+     In phase 3 Nasal sets start/fahr-v-soll-mps (target speed, negative = reverse) and start/lenk-deg (front wheel angle, + = right).
+     The steering exists only in the flight model; the 3D rover keeps its wheels straight and shows skid steering (Models/rover.xml). -->
 <system name="rover">
     <property value="0">start/phase</property>
+    <property value="0">start/fahr-v-soll-mps</property>
+    <property value="0">start/lenk-deg</property>
     <channel name="Rover">
         <fcs_function name="start/faehrt"> <function> <eq> <property>start/phase</property> <value>1</value> </eq> </function> </fcs_function>
-        <fcs_function name="start/auf-wiege"> <function> <lt> <property>start/phase</property> <value>2</value> </lt> </function> </fcs_function>
-        <integrator name="start/zeit-s"> <input>start/faehrt</input> <c1>1</c1> </integrator>
-        <fcs_function name="start/v-soll-mps"> <function> <min> <product> <value>2.5</value> <property>start/zeit-s</property> </product>
-            <value>25.5</value> </min> </function> </fcs_function>
+        <fcs_function name="start/manuell"> <function> <eq> <property>start/phase</property> <value>3</value> </eq> </function> </fcs_function>
+        <fcs_function name="start/auf-wiege"> <function> <nq> <property>start/phase</property> <value>2</value> </nq> </function> </fcs_function>
+        <!-- time since departure. Outside the launch run it runs back to 0 by itself (time constant 0.2 s; an integrator
+             <trigger> had no effect in FlightGear 2024.1). Before, it kept its end value after a launch, so back on the rover
+             (phase 0) the target speed was 25.5 m/s: the rover pushed with 30 lbf at the CG against the wheel friction 2.28 m
+             lower and flipped the drone over backwards. -->
+        <fcs_function name="start/zeit-rate"> <function> <difference> <property>start/faehrt</property>
+            <product> <difference> <value>1</value> <property>start/faehrt</property> </difference> <value>5</value> <property>start/zeit-s</property> </product>
+            </difference> </function> </fcs_function>
+        <integrator name="start/zeit-s"> <input>start/zeit-rate</input> <c1>1</c1> </integrator>
+        <!-- target speed: launch ramp (phase 1) plus the hand-driven speed (phase 3) -->
+        <fcs_function name="start/v-soll-mps"> <function> <sum>
+            <product> <property>start/faehrt</property> <min> <product> <value>2.5</value> <property>start/zeit-s</property> </product> <value>25.5</value> </min> </product>
+            <product> <property>start/manuell</property> <property>start/fahr-v-soll-mps</property> </product>
+            </sum> </function> </fcs_function>
         <fcs_function name="start/v-mps"> <function> <product> <property>velocities/u-fps</property> <value>0.3048</value> </product> </function> </fcs_function>
         <!-- Thrust held by the cradle: limited to 0 … 8 lbf (max thrust ~6 lbf). Unlimited, the force jumped to the limit in the first
              time step and oscillated while FlightGear was loading (drone fell through the ground). -->
@@ -26,7 +42,26 @@
             <clipto> <min>-30</min> <max>30</max> </clipto>
             <output>external_reactions/rover/magnitude</output>
         </fcs_function>
+        <!-- Roll damping while in the cradle. The rover in the flight model is only four wheels under the 13 kg drone: CG 2.28 m
+             high, track 1.56 m. Its roll motion was almost undamped (damping ratio ~0.05, 1.1 Hz); bumps of the grass
+             (FlightGear ground bumpiness) rocked it up during a launch run on a meadow until it tipped over at 19 m/s.
+             The wheel damping cannot be raised (pitch: Euler limit, see the rover wheels in toczler-wx1.xml), so a pure
+             roll moment -250 ft lbf per rad/s stands for the heavy rover frame: damping ratio ~0.3,
+             c * dt / Ixx = 329 / 120 / 2.54 = 1.1 (stable, pitch has 1.35). Tipping over by driving wildly still happens. -->
+        <fcs_function name="start/roll-daempf-lbs">
+            <function> <product> <property>start/auf-wiege</property> <value>-125</value> <property>velocities/p-rad_sec</property> </product> </function>
+            <clipto> <min>-60</min> <max>60</max> </clipto>
+            <output>external_reactions/rover-roll-r/magnitude</output>
+            <output>external_reactions/rover-roll-l/magnitude</output>
+        </fcs_function>
         <fcs_function name="start/gear-pos"> <function> <property>start/auf-wiege</property> </function>
             <output>gear/gear-pos-norm</output> </fcs_function>
+        <!-- Front wheels (gear units 5 and 6) steer only when driven by hand; otherwise straight (the rudder does not steer the rover).
+             Runs after the default steering from the rudder, so it overrides it. -->
+        <fcs_function name="start/lenk-ist-deg"> <function> <product> <property>start/manuell</property> <property>start/lenk-deg</property> </product> </function>
+            <clipto> <min>-30</min> <max>30</max> </clipto>
+            <output>fcs/steer-pos-deg[5]</output>
+            <output>fcs/steer-pos-deg[6]</output>
+        </fcs_function>
     </channel>
 </system>

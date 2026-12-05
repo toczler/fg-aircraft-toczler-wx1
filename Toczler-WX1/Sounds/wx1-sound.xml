@@ -21,16 +21,26 @@
       <volume> <property>/sim/wx1/ton/rpm</property> <factor>0.00006</factor> <max>0.5</max> </volume>
       <pitch> <property>/sim/wx1/ton/rpm</property> <factor>0.0002</factor> <offset>1.0</offset> <max>3.0</max> </pitch>
     </propeller>
+    <crash>
+      <name>bruch</name>
+      <mode>once</mode>
+      <path>Sounds/crash.wav</path>
+      <condition> <property>/sim/wx1/schaden/knall</property> </condition>
+      <volume> <offset>0.8</offset> </volume>
+    </crash>
     <rumble>
       <name>rover-rollen</name>
       <mode>looped</mode>
       <path>Sounds/rumble.wav</path>
       <condition> <and>
-        <less-than> <property>/fdm/jsbsim/start/phase</property> <value>2</value> </less-than>
-        <greater-than> <property>/fdm/jsbsim/start/v-mps</property> <value>0.5</value> </greater-than>
+        <not-equals> <property>/fdm/jsbsim/start/phase</property> <value>2</value> </not-equals>
+        <or>
+          <greater-than> <property>/fdm/jsbsim/start/v-mps</property> <value>0.5</value> </greater-than>
+          <less-than> <property>/fdm/jsbsim/start/v-mps</property> <value>-0.5</value> </less-than>
+        </or>
       </and> </condition>
-      <volume> <property>/fdm/jsbsim/start/v-mps</property> <factor>0.04</factor> <max>1.0</max> </volume>
-      <pitch> <property>/fdm/jsbsim/start/v-mps</property> <factor>0.03</factor> <offset>0.7</offset> </pitch>
+      <volume> <property>/fdm/jsbsim/start/v-mps</property> <type>abs</type> <factor>0.04</factor> <max>1.0</max> </volume>
+      <pitch> <property>/fdm/jsbsim/start/v-mps</property> <type>abs</type> <factor>0.03</factor> <offset>0.7</offset> </pitch>
     </rumble>
     <wind>
       <name>fahrtwind</name>

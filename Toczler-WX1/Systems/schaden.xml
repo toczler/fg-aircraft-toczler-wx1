@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!-- Damage of the WX-1 (set by Nasal/schaden.nas, 0 = intact, 1 = broken):
+     schaden/propeller: no thrust (throttle 0; takes the autopilot output ap/throttle-out = throttle lever when the autopilot is off, runs after it)
+     schaden/fluegel-l / -r: each lost wing takes half the lift and leaves a roll moment towards the broken side -->
+<system name="schaden">
+    <property value="0">schaden/propeller</property>
+    <property value="0">schaden/fluegel-l</property>
+    <property value="0">schaden/fluegel-r</property>
+    <property value="0">schaden/k-skid</property>
+    <property value="0">schaden/k-fl-l</property>
+    <property value="0">schaden/k-fl-r</property>
+    <property value="0">schaden/sink-max</property>
+    <property value="0">schaden/fahrt-max</property>
+    <property value="0">schaden/rpm-max</property>
+    <property value="0">schaden/nz-max</property>
+    <property value="0">schaden/rover-sink-max</property>
+    <property value="0">schaden/rover-wow-alt</property>
+    <channel name="Schaden">
+        <fcs_function name="schaden/gas">
+            <function> <product> <property>ap/throttle-out</property>
+                <difference> <value>1</value> <property>schaden/propeller</property> </difference> </product> </function>
+            <output>fcs/throttle-pos-norm[0]</output>
+        </fcs_function>
+        <fcs_function name="schaden/auftrieb-faktor">
+            <function> <difference> <value>1</value> <product> <value>0.5</value>
+                <sum> <property>schaden/fluegel-l</property> <property>schaden/fluegel-r</property> </sum> </product> </difference> </function>
+        </fcs_function>
+        <fcs_function name="schaden/roll-faktor">
+            <function> <difference> <property>schaden/fluegel-r</property> <property>schaden/fluegel-l</property> </difference> </function>
+        </fcs_function>
+    </channel>
+    <!-- Detection at the FDM rate (120 Hz): an impact lasts less than Nasal's 50 ms check interval. Each value is held at its
+         maximum (reads its own value of the previous step) until Nasal/schaden.nas has evaluated it and sets it back to 0.
+         Drone contacts 0-4 (STRUCTURE type, properties contact/unit[i]: skids, wing tips, tail) count only when flying free (phase 2); the load factor only without
+         ground contact (the ground springs give short peaks of 10 g and more). -->
+    <channel name="Erkennung">
+        <fcs_function name="schaden/frei"> <function> <eq> <property>start/phase</property> <value>2</value> </eq> </function> </fcs_function>
+        <fcs_function name="schaden/kontakt"> <function> <product> <property>schaden/frei</property>
+            <max> <property>contact/unit[0]/WOW</property> <property>contact/unit[1]/WOW</property> <property>contact/unit[2]/WOW</property>
+                  <property>contact/unit[3]/WOW</property> <property>contact/unit[4]/WOW</property> </max> </product> </function> </fcs_function>
+        <fcs_function name="schaden/k-skid"> <function> <max> <property>schaden/k-skid</property> <product> <property>schaden/frei</property>
+            <max> <property>contact/unit[0]/WOW</property> <property>contact/unit[1]/WOW</property> <property>contact/unit[4]/WOW</property> </max> </product> </max> </function> </fcs_function>
+        <fcs_function name="schaden/k-fl-l"> <function> <max> <property>schaden/k-fl-l</property> <product> <property>schaden/frei</property> <property>contact/unit[2]/WOW</property> </product> </max> </function> </fcs_function>
+        <fcs_function name="schaden/k-fl-r"> <function> <max> <property>schaden/k-fl-r</property> <product> <property>schaden/frei</property> <property>contact/unit[3]/WOW</property> </product> </max> </function> </fcs_function>
+        <!-- sink and ground speed at contact (m/s), propeller rpm at contact -->
+        <fcs_function name="schaden/sink-max"> <function> <max> <property>schaden/sink-max</property>
+            <product> <property>schaden/kontakt</property> <property>velocities/v-down-fps</property> <value>0.3048</value> </product> </max> </function> </fcs_function>
+        <fcs_function name="schaden/fahrt-max"> <function> <max> <property>schaden/fahrt-max</property>
+            <product> <property>schaden/kontakt</property> <property>velocities/vg-fps</property> <value>0.3048</value> </product> </max> </function> </fcs_function>
+        <fcs_function name="schaden/rpm-max"> <function> <max> <property>schaden/rpm-max</property>
+            <product> <property>schaden/kontakt</property> <property>propulsion/engine/propeller-rpm</property> </product> </max> </function> </fcs_function>
+        <!-- load factor in free flight, without ground contact -->
+        <fcs_function name="schaden/nz-max"> <function> <max> <property>schaden/nz-max</property>
+            <product> <property>schaden/frei</property> <difference> <value>1</value> <property>schaden/kontakt</property> </difference>
+                <abs> <property>accelerations/Nz</property> </abs> </product> </max> </function> </fcs_function>
+        <!-- on the rover (not free): sink at the moment the rover wheels touch down again (no wheel on the ground in the
+             previous step, schaden/rover-wow-alt, and now at least one). Before, every sinking with a wheel on the ground
+             counted: bumps and pitching during the launch run gave false alarms ("dropped at 3.2 m/s") at 25 m/s. -->
+        <fcs_function name="schaden/rover-wow"> <function>
+            <max> <property>gear/unit[5]/WOW</property> <property>gear/unit[6]/WOW</property> <property>gear/unit[7]/WOW</property> <property>gear/unit[8]/WOW</property> </max>
+            </function> </fcs_function>
+        <fcs_function name="schaden/rover-sink-max"> <function> <max> <property>schaden/rover-sink-max</property>
+            <product> <difference> <value>1</value> <property>schaden/frei</property> </difference>
+                <property>schaden/rover-wow</property> <difference> <value>1</value> <property>schaden/rover-wow-alt</property> </difference>
+                <property>velocities/v-down-fps</property> <value>0.3048</value> </product> </max> </function> </fcs_function>
+        <!-- runs after rover-sink-max: there it is still the value of the previous time step -->
+        <fcs_function name="schaden/rover-wow-alt"> <function> <property>schaden/rover-wow</property> </function> </fcs_function>
+    </channel>
+</system>

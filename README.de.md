@@ -35,8 +35,17 @@ Alternativ über die Kommandozeile: `fgfs --fg-aircraft=<Ordner> --aircraft=tocz
 
 **Start in der Luft:** Mit `--in-air --altitude=2500 --vc=40` starten. Der Autopilot schaltet sich nach 3 s selbst ein.
 
+**Falscher Startort?** Wer in der Luft, auf einer Parkposition oder einem Hubschrauberlandeplatz begonnen hat, wählt **WX-1 → Back on the rover (runway)**. Die WX-1 wird dann auf den Rover an die Bahn des nächsten Flughafens gesetzt, die am meisten Gegenwind hat.
+
+**Rover selbst fahren:** **WX-1 → Drive rover by hand on/off**. Knüppel oder Pfeiltasten hoch/runter stellen die Geschwindigkeit ein (vorwärts bis 29 km/h, rückwärts bis 11 km/h), links/rechts lenkt, B bremst bis zum Stillstand (er bleibt stehen, bis man wieder Fahrt gibt). Bei höherer Geschwindigkeit wird die Lenkung begrenzt, damit der Rover nicht umkippt. *Automatic launch* geht auch aus dem Fahrbetrieb: Der Rover hält erst an, dann beginnt der Startlauf.
+
+**Schäden:** Der Propeller bricht, wenn die WX-1 mit drehendem Propeller den Boden berührt. Ein Flügel bricht, wenn seine Spitze hart aufschlägt, über 8 g oder über 45 m/s. Ein harter Aufschlag zerstört die WX-1. Der Rover geht kaputt, wenn er umkippt (25°); dann kann er weder fahren noch starten. **WX-1 → Back on the rover** repariert alles, **WX-1 → Damage on/off** schaltet das Schadensmodell ab.
+
 **Menü WX-1:**
 - *Automatic launch (rover)*: automatischer Start vom Rover
+- *Drive rover by hand on/off*: Rover selbst fahren an/aus
+- *Back on the rover (runway)*: zurück auf den Rover an die Startbahn, repariert alles
+- *Damage on/off*: Schadensmodell an/aus
 - *Select livery*: Lackierung wählen
 - *FPV OSD on/off*: FPV-Anzeige an/aus
 - *Autopilot on/off*: Autopilot an/aus
